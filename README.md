@@ -1,30 +1,49 @@
-# Course Waitlist Service (Scoped Assessment Slice)
+# Course Waitlist Service
 
-Implements enrollment, dropping, and FIFO waitlist promotion for a single course offering with prerequisite enforcement and thread-safe in-memory state.
+A thread-safe, in-memory Python service for managing course seat enrollment, prerequisite enforcement, and FIFO waitlist promotion for a single course offering. Built using only the Python standard library with zero external dependencies.
 
-## Repository Contents
-- `course_offering.py` — Bounded single-offering registration, drop, and FIFO waitlist-promotion logic.
-- `test_course_offering.py` — Automated unit and concurrency tests covering core workflows and edge cases.
-- `DESIGN.md` — Service boundary, data model, invariants, concurrency/persistence approach, and trade-offs.
-- `AI_USAGE_LOG.md` — Record of AI prompts, response summaries, review decisions, and verification evidence.
-- `RUBRIC.md` — Self-defined weighted 4-point evaluation rubric and submission self-assessment.
-- `README.md` — Setup instructions, test commands, scope boundaries, and limitations.
-  
+---
 
-## Setup & Run Instructions
+## Repository Structure
 
-### Prerequisites
-- macOS / Linux / Windows with **Python 3.9+** installed (`python3 --version`). No third-party packages are required.
+- `course_offering.py` — Core domain models (`Learner`, `ActionResult`) and `CourseOffering` service managing enrollment, drops, prerequisite validation, FIFO waitlist promotion, and thread-safe state transitions.
+- `test_course_offering.py` — 11 focused unit and concurrency tests covering enrollment, malformed input, capacity limits, FIFO promotion, ineligible waitlist handling, duplicate requests, and concurrent access.
+- `DESIGN.md` — Architecture overview, scope boundaries, concurrency model, invariants, and trade-offs.
+- `AI_USAGE_LOG.md` — Record of AI-assisted work, human review decisions, and verification evidence.
+- `RUBRIC.md` — Local reference rubric; the supplied assessment scorecard was not available.
+- `README.md` — Project overview, repository structure, and local verification instructions.
 
-### Run Automated Tests
-From the project root directory:
+---
+
+## Core Capabilities
+
+- **Seat Capacity Enforcement:** Enrolls eligible learners up to `capacity` and places additional eligible learners onto a FIFO waitlist (`collections.deque` paired with a mirror `set` for $O(1)$ membership checks).
+- **Prerequisite Validation:** Verifies required `prerequisites` both upon initial `enroll()` and again during waitlist promotion (`_promote_next_eligible()`). Ineligible waitlisted learners are skipped and removed so they do not block eligible learners behind them.
+- **Non-Mutating Duplicate & Invalid Handling:** Rejects blank inputs (`INVALID_REQUEST`), duplicate enrollments (`ALREADY_ENROLLED`), and duplicate waitlist requests (`ALREADY_WAITLISTED`) without mutating existing learner or enrollment state.
+- **Explicit Prerequisite Updates:** Provides `update_learner_courses()` to update a learner's completed courses cleanly under lock.
+- **Thread Safety:** Serializes all state reads and mutations with `threading.RLock`.
+
+---
+
+## Prerequisites & Setup
+
+- **Python:** Python 3.9+ (uses standard library modules only: `threading`, `collections`, `dataclasses`, `typing`, `unittest`)
+- **External Dependencies:** None
+
+From the project root, run the focused test suite:
 
 ```bash
 python3 -m unittest discover -v
 ```
 
-## Scope, Manual Review & Limitations
-- **Single offering only:** Built for one course offering's enroll, drop, and FIFO waitlist-promotion workflow; does not include a UI, catalog, payments, auth, multi-term scheduling, or an external database.
-- **In-memory state only:** Data is held in memory during process execution and is not persisted across restarts.
-- **Ineligible learner & prerequisite policy:** Ineligible learners are rejected on enrollment (`INELIGIBLE`); if a learner on the waitlist lacks prerequisites when promotion runs, they are skipped and removed from the waitlist. Duplicate `enroll()` requests do not overwrite saved learner prerequisite data; `update_learner_courses()` is used for explicit prerequisite updates.
-- **Manual review:** Code, edge cases, documentation, and test results were manually reviewed and verified locally without credentials, secrets, or sensitive personal data.
+No packages need to be installed.
+
+## Limitations
+
+- This implementation stores state in memory; enrollment and waitlist data do not survive process restarts.
+- The lock protects state only within one process; it does not coordinate multiple processes or machines.
+- A waitlisted learner cannot leave the queue through `drop()`; it returns `NOT_ENROLLED`.
+- An ineligible learner is skipped and removed when reached during promotion, but the drop result does not report that removal.
+- `update_learner_courses()` silently ignores unknown learner IDs.
+- “Enroll only once” means one active enrollment or waitlist entry at a time; a learner who drops may enroll again.
+- The service handles a single offering and has no persistence, API, authentication, or frontend layer.

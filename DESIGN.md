@@ -34,4 +34,4 @@ Out of scope: frontend UI, course catalog, payments, identity/auth integrations,
 
 ## 5. Key Assumptions & Trade-offs
 - **In-memory vs. database:** Chosen to keep setup zero-dependency and focused on domain/concurrency logic; trade-off is lack of durability across restarts.
-- **Skipping ineligible learners on promotion:** Chosen over holding the queue or mutating eligibility rules into a configurable policy engine; trade-off is that a learner who is ineligible when reached in the queue is removed from the waitlist rather than held in place.
+- **Skipping ineligible learners on promotion:** Chosen over holding the queue or adding a configurable policy engine so an ineligible learner does not block eligible learners behind them. The trade-off is permanent loss of their queue position: they are removed when reached, and the drop result does not report the removal.

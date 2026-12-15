@@ -33,7 +33,11 @@ class CourseOffering:
     ) -> None:
         if not course_id or not course_id.strip():
             raise ValueError("course_id must be non-empty")
-        if capacity <= 0:
+        if (
+            isinstance(capacity, bool)
+            or not isinstance(capacity, int)
+            or capacity <= 0
+        ):
             raise ValueError("capacity must be greater than 0")
 
         self.course_id: str = course_id.strip()
@@ -50,11 +54,24 @@ class CourseOffering:
         return self.prerequisites.issubset(learner.completed_courses)
 
     def enroll(self, learner: Learner) -> ActionResult:
-        if not learner or not learner.learner_id or not learner.learner_id.strip():
+        if (
+            not isinstance(learner, Learner)
+            or not isinstance(learner.learner_id, str)
+            or not learner.learner_id.strip()
+            or not isinstance(
+                learner.completed_courses, (set, frozenset, tuple, list)
+            )
+            or not all(
+                isinstance(course_id, str)
+                for course_id in learner.completed_courses
+            )
+        ):
             return ActionResult(
                 success=False,
                 status="INVALID_REQUEST",
-                message="Learner and non-empty learner_id are required.",
+                message=(
+                    "Learner must have a non-empty string ID and string course IDs."
+                ),
             )
 
         with self._lock:
@@ -108,7 +125,7 @@ class CourseOffering:
             )
 
     def drop(self, learner_id: str) -> ActionResult:
-        if not learner_id or not learner_id.strip():
+        if not isinstance(learner_id, str) or not learner_id.strip():
             return ActionResult(
                 success=False,
                 status="INVALID_REQUEST",

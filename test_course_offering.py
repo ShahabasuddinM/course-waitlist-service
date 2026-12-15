@@ -1,7 +1,15 @@
 from concurrent.futures import ThreadPoolExecutor
+import time
 import unittest
 
 from course_offering import CourseOffering, Learner
+
+
+class _SlowSet(set):
+    def __len__(self) -> int:
+        count = super().__len__()
+        time.sleep(0.001)
+        return count
 
 
 class TestCourseOffering(unittest.TestCase):
@@ -120,6 +128,28 @@ class TestCourseOffering(unittest.TestCase):
         self.assertEqual(self.course.enrolled_count, 0)
         self.assertEqual(self.course.available_seats, 2)
 
+    def test_malformed_requests_return_invalid_request(self) -> None:
+        for bad_learner in (
+            None,
+            5,
+            Learner(5),
+            Learner("x", None),
+            Learner("x", [None]),
+        ):
+            with self.subTest(learner=bad_learner):
+                self.assertEqual(
+                    self.course.enroll(bad_learner).status, "INVALID_REQUEST"
+                )
+
+        self.assertEqual(self.course.drop(5).status, "INVALID_REQUEST")
+        self.assertEqual(self.course.enrolled_count, 0)
+
+    def test_invalid_capacities_are_rejected(self) -> None:
+        for capacity in (True, 1.5, "2", 0, -1):
+            with self.subTest(capacity=capacity):
+                with self.assertRaises(ValueError):
+                    CourseOffering("CS301", capacity)
+
     def test_concurrent_enrollments_preserve_capacity_and_fifo_invariants(self) -> None:
         course = CourseOffering(course_id="CS301", capacity=5, prerequisites={"CS101"})
         learners = [
@@ -138,6 +168,19 @@ class TestCourseOffering(unittest.TestCase):
         self.assertEqual(len(course.waitlist_order), 15)
         self.assertTrue(set(course.enrolled_learners).isdisjoint(course.waitlist_order))
 
+    def test_concurrent_enrollments_never_exceed_capacity_under_race(self) -> None:
+        course = CourseOffering("CS301", capacity=5, prerequisites={"CS101"})
+        course._enrolled = _SlowSet()
+        learners = [
+            Learner(f"s{i:02d}", frozenset({"CS101"})) for i in range(20)
+        ]
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            list(executor.map(course.enroll, learners))
+
+        self.assertEqual(set.__len__(course._enrolled), 5)
+        self.assertEqual(len(course.waitlist_order), 15)
+        self.assertEqual(len(set(course.waitlist_order)), 15)
 
 if __name__ == "__main__":
     unittest.main()

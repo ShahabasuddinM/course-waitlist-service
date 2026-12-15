@@ -7,7 +7,7 @@ A thread-safe, in-memory Python service for managing course seat enrollment, pre
 ## Repository Structure
 
 - `course_offering.py` — Core domain models (`Learner`, `ActionResult`) and `CourseOffering` service managing enrollment, drops, prerequisite validation, FIFO waitlist promotion, and thread-safe state transitions.
-- `test_course_offering.py` — 11 focused unit and concurrency tests covering enrollment, malformed input, capacity limits, FIFO promotion, ineligible waitlist handling, duplicate requests, and concurrent access.
+- `test_course_offering.py` — 13 focused unit and concurrency tests covering enrollment, malformed input, capacity limits, FIFO promotion, ineligible waitlist handling, duplicate requests, and concurrent access.
 - `DESIGN.md` — Architecture overview, scope boundaries, concurrency model, invariants, and trade-offs.
 - `AI_USAGE_LOG.md` — Record of AI-assisted work, human review decisions, and verification evidence.
 - `RUBRIC.md` — Local reference rubric; the supplied assessment scorecard was not available.
@@ -42,6 +42,7 @@ No packages need to be installed.
 
 - This implementation stores state in memory; enrollment and waitlist data do not survive process restarts.
 - The lock protects state only within one process; it does not coordinate multiple processes or machines.
+- The concurrency guarantee is verified by a race test that deliberately widens a timing window with `time.sleep`, so it is probabilistic evidence, not a proof.
 - A waitlisted learner cannot leave the queue through `drop()`; it returns `NOT_ENROLLED`.
 - An ineligible learner is skipped and removed when reached during promotion, but the drop result does not report that removal.
 - `update_learner_courses()` silently ignores unknown learner IDs.

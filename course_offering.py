@@ -39,6 +39,10 @@ class CourseOffering:
             or capacity <= 0
         ):
             raise ValueError("capacity must be greater than 0")
+        if isinstance(prerequisites, str):
+            raise ValueError(
+                "prerequisites must be a collection of course ids, not a single string"
+            )
 
         self.course_id: str = course_id.strip()
         self.capacity: int = capacity
@@ -166,6 +170,13 @@ class CourseOffering:
         self, learner_id: str, completed_courses: Set[str]
     ) -> None:
         """Updates a known learner's completed courses (e.g., if status changes)."""
+        if not isinstance(learner_id, str) or not learner_id.strip():
+            return
+        if not isinstance(completed_courses, (set, frozenset, tuple, list)) or not all(
+            isinstance(course_id, str) for course_id in completed_courses
+        ):
+            return
+
         with self._lock:
             clean_id = learner_id.strip()
             if clean_id in self._learners:

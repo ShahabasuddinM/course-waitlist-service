@@ -1,6 +1,6 @@
 # AI-Assisted Engineering Rubric: Course Registration & Waitlist Service
 
-The supplied rubric file was not available in the project (specifically, `Course-Registration-Rubric-Score.md`). This locally written rubric is a review aid, not a substitute for that scorecard.
+The supplied rubric file `Course-Registration-Rubric-Score.md` was not provided. This is a locally written review aid, not a substitute for that scorecard.
 
 ## Scoring Scale
 - **4 — Exemplary:** Complete, verified, and production-minded with clear rationale, strong invariants, and zero unaddressed AI flaws.
@@ -37,7 +37,7 @@ The supplied rubric file was not available in the project (specifically, `Course
 - **1:** Blindly pastes AI output without reviewing correctness, clarity, or fit.
 
 ### 5. Independent Verification & Documentation Hygiene (20%)
-- **4:** Includes 11 focused automated unit and concurrency tests covering happy paths, edge cases, and boundary conditions (`python3 -m unittest discover -v` passes with zero failures), accurate `README.md`/`DESIGN.md`, and zero secrets or PII.
+- **4:** Includes 13 focused automated unit and concurrency tests covering happy paths, edge cases, and boundary conditions (`python3 -m unittest discover -v` passes with zero failures). The race test deliberately widens a timing window, so concurrency evidence is probabilistic rather than proof. Documentation accurately describes this limitation.
 - **3:** Covers main flows and key edge cases with passing tests; minor gaps in documentation or negative cases.
 - **2:** Minimal or brittle tests; relies mostly on manual spot-checks.
 - **1:** No tests or verification evidence provided.

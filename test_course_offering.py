@@ -150,6 +150,33 @@ class TestCourseOffering(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     CourseOffering("CS301", capacity)
 
+    def test_string_prerequisites_are_rejected(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError,
+            "^prerequisites must be a collection of course ids, not a single string$",
+        ):
+            CourseOffering("CS301", capacity=1, prerequisites="CS101")
+
+    def test_update_learner_courses_ignores_malformed_ids(self) -> None:
+        self.course.enroll(self.alice)
+        before = (
+            self.course.enrolled_learners,
+            self.course.waitlist_order,
+            dict(self.course._learners),
+        )
+
+        self.course.update_learner_courses(None, {"CS101"})
+        self.course.update_learner_courses(5, {"CS101"})
+        for malformed_courses in (None, "CS101", {None}):
+            self.course.update_learner_courses("alice", malformed_courses)
+
+        after = (
+            self.course.enrolled_learners,
+            self.course.waitlist_order,
+            dict(self.course._learners),
+        )
+        self.assertEqual(after, before)
+
     def test_concurrent_enrollments_preserve_capacity_and_fifo_invariants(self) -> None:
         course = CourseOffering(course_id="CS301", capacity=5, prerequisites={"CS101"})
         learners = [
@@ -181,6 +208,7 @@ class TestCourseOffering(unittest.TestCase):
         self.assertEqual(set.__len__(course._enrolled), 5)
         self.assertEqual(len(course.waitlist_order), 15)
         self.assertEqual(len(set(course.waitlist_order)), 15)
+
 
 if __name__ == "__main__":
     unittest.main()

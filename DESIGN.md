@@ -31,6 +31,7 @@ Out of scope: frontend UI, course catalog, payments, identity/auth integrations,
 ## 4. Concurrency & Persistence Approach
 - **Persistence:** In-memory data structures (`set`, `collections.deque`, `dict`) for fast, self-contained local execution and testing.
 - **Concurrency:** Because no starter project was supplied, a re-entrant lock (`threading.RLock`) was added around state reads and mutations so `enroll`, `drop`, and promotion execute atomically under concurrent calls.
+- The concurrency guarantee is verified by a race test that deliberately widens a timing window with `time.sleep`, so it is probabilistic evidence, not a proof.
 
 ## 5. Key Assumptions & Trade-offs
 - **In-memory vs. database:** Chosen to keep setup zero-dependency and focused on domain/concurrency logic; trade-off is lack of durability across restarts.

@@ -7,7 +7,9 @@ Implements enrollment, dropping, and FIFO waitlist promotion for a single course
 - `test_course_offering.py` — Automated unit and concurrency tests covering core workflows and edge cases.
 - `DESIGN.md` — Service boundary, data model, invariants, concurrency/persistence approach, and trade-offs.
 - `AI_USAGE_LOG.md` — Record of AI prompts, response summaries, review decisions, and verification evidence.
+- `RUBRIC.md` — Self-defined weighted 4-point evaluation rubric and submission self-assessment.
 - `README.md` — Setup instructions, test commands, scope boundaries, and limitations.
+  
 
 ## Setup & Run Instructions
 

@@ -3,7 +3,7 @@
 ## Overview
 - **Project:** Course Waitlist Service (Scoped Assessment Slice)
 - **Repository:** `course-waitlist-service` (`course_offering.py`, `test_course_offering.py`, `DESIGN.md`, `README.md`, `RUBRIC.md`, `AI_USAGE_LOG.md`)
-- **Evaluation Criteria:** Evaluated against the weighted 4-point criteria defined in `RUBRIC.md`.
+- **Evaluation Criteria:** `RUBRIC.md` is a locally written review aid; the supplied scorecard `Course-Registration-Rubric-Score.md` was not available.
 - **AI Collaboration Approach:** Used AI as an iterative coding and documentation assistant under human architectural direction, line-by-line code review, and deterministic unit/concurrency verification.
 - **Privacy & Security Hygiene:** Zero API keys, credentials, proprietary company data, or sensitive personal identifiers were shared in prompts or committed to this repository.
 

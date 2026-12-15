@@ -12,6 +12,13 @@ class _SlowSet(set):
         return count
 
 
+class _SlowMembershipSet(set):
+    def __contains__(self, value: object) -> bool:
+        contains_value = super().__contains__(value)
+        time.sleep(0.001)
+        return contains_value
+
+
 class TestCourseOffering(unittest.TestCase):
     def setUp(self) -> None:
         self.course = CourseOffering(
@@ -177,7 +184,110 @@ class TestCourseOffering(unittest.TestCase):
         )
         self.assertEqual(after, before)
 
-    def test_concurrent_enrollments_preserve_capacity_and_fifo_invariants(self) -> None:
+    def test_non_string_prerequisites_are_rejected(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "^prerequisites must be non-empty strings$"
+        ):
+            CourseOffering("X", 1, {"CS101", 5})
+
+    def test_ineligible_learner_rejected_when_course_full(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        enrolled_before = self.course.enrolled_count
+        waitlist_before = self.course.waitlist_order
+
+        result = self.course.enroll(self.ineligible)
+
+        self.assertEqual(result.status, "INELIGIBLE")
+        self.assertEqual(self.course.waitlist_order, waitlist_before)
+        self.assertEqual(self.course.enrolled_count, enrolled_before)
+
+    def test_drop_with_all_waitlisted_ineligible_promotes_nobody(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+        self.course.enroll(self.dana)
+        self.course.update_learner_courses("charlie", {"CS101"})
+        self.course.update_learner_courses("dana", {"CS101"})
+
+        result = self.course.drop("alice")
+
+        self.assertEqual(result.status, "DROPPED")
+        self.assertIsNone(result.promoted_learner_id)
+        self.assertEqual(self.course.waitlist_order, [])
+        self.assertEqual(self.course.available_seats, 1)
+
+    def test_drop_with_empty_waitlist_then_reenroll(self) -> None:
+        self.assertEqual(self.course.enroll(self.alice).status, "ENROLLED")
+        self.assertEqual(self.course.drop("alice").status, "DROPPED")
+        self.assertEqual(self.course.enroll(self.alice).status, "ENROLLED")
+
+    def test_skipped_and_removed_learner_can_reenroll(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+        self.course.update_learner_courses("charlie", {"CS101"})
+
+        drop_result = self.course.drop("alice")
+
+        self.assertEqual(drop_result.status, "DROPPED")
+        self.assertEqual(self.course.waitlist_order, [])
+        self.course.update_learner_courses("charlie", {"CS101", "MATH101"})
+        self.assertEqual(self.course.enroll(self.charlie).status, "ENROLLED")
+
+    def test_waitlisted_learner_drop_is_not_enrolled_and_keeps_place(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+
+        result = self.course.drop("charlie")
+
+        self.assertEqual(result.status, "NOT_ENROLLED")
+        self.assertEqual(self.course.waitlist_order, ["charlie"])
+
+    def test_whitespace_ids_are_normalized(self) -> None:
+        spaced_learner = Learner(
+            "  alice  ", frozenset({"CS101", "MATH101"})
+        )
+        self.assertEqual(self.course.enroll(spaced_learner).status, "ENROLLED")
+        self.assertEqual(self.course.enroll(self.alice).status, "ALREADY_ENROLLED")
+        self.assertEqual(self.course.drop("  alice  ").status, "DROPPED")
+
+    def test_concurrent_same_learner_enrolls_once(self) -> None:
+        self.course._enrolled = _SlowSet()
+        learners = [self.alice] * 20
+
+        with ThreadPoolExecutor(max_workers=20) as executor:
+            results = list(executor.map(self.course.enroll, learners))
+
+        self.assertEqual(sum(r.status == "ENROLLED" for r in results), 1)
+        self.assertEqual(
+            sum(r.status == "ALREADY_ENROLLED" for r in results), 19
+        )
+        self.assertEqual(self.course.enrolled_count, 1)
+
+    def test_concurrent_drops_of_same_learner_drop_once(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+        self.course.enroll(self.dana)
+        self.course._enrolled = _SlowMembershipSet(self.course._enrolled)
+
+        with ThreadPoolExecutor(max_workers=20) as executor:
+            results = list(executor.map(self.course.drop, ["alice"] * 20))
+
+        self.assertEqual(sum(r.success for r in results), 1)
+        self.assertEqual(
+            sum(r.status == "DROPPED_AND_PROMOTED" for r in results), 1
+        )
+        self.assertEqual(sum(r.status == "NOT_ENROLLED" for r in results), 19)
+        self.assertEqual(self.course.enrolled_learners, ["bob", "charlie"])
+        self.assertEqual(self.course.waitlist_order, ["dana"])
+        self.assertEqual(self.course.enrolled_count, 2)
+
+    def test_concurrent_enrollments_preserve_capacity_and_waitlist_integrity(
+        self,
+    ) -> None:
         course = CourseOffering(course_id="CS301", capacity=5, prerequisites={"CS101"})
         learners = [
             Learner(f"student_{i:02d}", frozenset({"CS101"})) for i in range(20)

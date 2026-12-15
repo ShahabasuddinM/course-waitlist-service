@@ -37,7 +37,7 @@ The supplied rubric file `Course-Registration-Rubric-Score.md` was not provided.
 - **1:** Blindly pastes AI output without reviewing correctness, clarity, or fit.
 
 ### 5. Independent Verification & Documentation Hygiene (20%)
-- **4:** Includes 13 focused automated unit and concurrency tests covering happy paths, edge cases, and boundary conditions (`python3 -m unittest discover -v` passes with zero failures). The race test deliberately widens a timing window, so concurrency evidence is probabilistic rather than proof. Documentation accurately describes this limitation.
+- **4:** Includes 22 focused automated unit and concurrency tests covering happy paths, edge cases, and boundary conditions (`python3 -m unittest discover -v` passes with zero failures). The race test deliberately widens a timing window, so concurrency evidence is probabilistic rather than proof. Documentation accurately describes this limitation.
 - **3:** Covers main flows and key edge cases with passing tests; minor gaps in documentation or negative cases.
 - **2:** Minimal or brittle tests; relies mostly on manual spot-checks.
 - **1:** No tests or verification evidence provided.

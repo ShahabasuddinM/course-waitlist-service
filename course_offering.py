@@ -43,15 +43,22 @@ class CourseOffering:
             raise ValueError(
                 "prerequisites must be a collection of course ids, not a single string"
             )
+        prerequisite_ids = tuple(prerequisites or ())
+        if any(
+            not isinstance(course_id, str) or not course_id.strip()
+            for course_id in prerequisite_ids
+        ):
+            raise ValueError("prerequisites must be non-empty strings")
 
         self.course_id: str = course_id.strip()
         self.capacity: int = capacity
-        self.prerequisites: FrozenSet[str] = frozenset(prerequisites or set())
+        self.prerequisites: FrozenSet[str] = frozenset(prerequisite_ids)
 
         self._enrolled: Set[str] = set()
         self._waitlist: Deque[str] = deque()
         self._waitlist_set: Set[str] = set()
         self._learners: Dict[str, Learner] = {}
+        # RLock allows safe re-entry if a locked operation calls another locked method.
         self._lock = threading.RLock()
 
     def is_eligible(self, learner: Learner) -> bool:

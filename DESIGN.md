@@ -18,6 +18,20 @@ Out of scope: frontend UI, course catalog, payments, identity/auth integrations,
   - `update_learner_courses(learner_id: str, completed_courses: Set[str]) -> None`
   - Read properties: `enrolled_count`, `available_seats`, `enrolled_learners`, `waitlist_order`
 
+### Action result status codes
+
+| Status | Meaning |
+| --- | --- |
+| `ENROLLED` | Learner met prerequisites and took an available seat. |
+| `WAITLISTED` | Learner met prerequisites but the offering was full. |
+| `ALREADY_ENROLLED` | Learner already has an active enrollment. |
+| `ALREADY_WAITLISTED` | Learner already has a waitlist entry. |
+| `INELIGIBLE` | Learner has not completed all prerequisites. |
+| `INVALID_REQUEST` | Request contains an invalid or empty identifier or learner data. |
+| `NOT_ENROLLED` | Drop target is not currently enrolled, including waitlisted learners. |
+| `DROPPED` | Enrollment was removed and no eligible waitlisted learner was promoted. |
+| `DROPPED_AND_PROMOTED` | Enrollment was removed and an eligible waitlisted learner was promoted. |
+
 ## 3. Invariants & Business Rules
 - **Capacity invariant:** `0 <= len(_enrolled) <= capacity` at all times.
 - **Uniqueness invariant:** A learner ID cannot appear twice in `_enrolled` or `_waitlist`, nor be both enrolled and waitlisted simultaneously.
@@ -32,6 +46,7 @@ Out of scope: frontend UI, course catalog, payments, identity/auth integrations,
 - **Persistence:** In-memory data structures (`set`, `collections.deque`, `dict`) for fast, self-contained local execution and testing.
 - **Concurrency:** Because no starter project was supplied, a re-entrant lock (`threading.RLock`) was added around state reads and mutations so `enroll`, `drop`, and promotion execute atomically under concurrent calls.
 - The concurrency guarantee is verified by a race test that deliberately widens a timing window with `time.sleep`, so it is probabilistic evidence, not a proof.
+- Promotion re-checks eligibility using the learner's courses stored at enroll time or the last `update_learner_courses` call.
 
 ## 5. Key Assumptions & Trade-offs
 - **In-memory vs. database:** Chosen to keep setup zero-dependency and focused on domain/concurrency logic; trade-off is lack of durability across restarts.

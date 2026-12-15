@@ -1,0 +1,143 @@
+from concurrent.futures import ThreadPoolExecutor
+import unittest
+
+from course_offering import CourseOffering, Learner
+
+
+class TestCourseOffering(unittest.TestCase):
+    def setUp(self) -> None:
+        self.course = CourseOffering(
+            course_id="CS201",
+            capacity=2,
+            prerequisites={"CS101", "MATH101"},
+        )
+        self.alice = Learner("alice", frozenset({"CS101", "MATH101"}))
+        self.bob = Learner("bob", frozenset({"CS101", "MATH101", "ENG101"}))
+        self.charlie = Learner("charlie", frozenset({"CS101", "MATH101"}))
+        self.dana = Learner("dana", frozenset({"CS101", "MATH101"}))
+        self.ineligible = Learner("eve", frozenset({"CS101"}))
+
+    def test_enroll_succeeds_when_capacity_available_and_eligible(self) -> None:
+        result = self.course.enroll(self.alice)
+        self.assertTrue(result.success)
+        self.assertEqual(result.status, "ENROLLED")
+        self.assertEqual(self.course.enrolled_count, 1)
+        self.assertEqual(self.course.available_seats, 1)
+        self.assertEqual(self.course.enrolled_learners, ["alice"])
+
+    def test_enroll_waitlists_when_course_full(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+
+        result = self.course.enroll(self.charlie)
+        self.assertTrue(result.success)
+        self.assertEqual(result.status, "WAITLISTED")
+        self.assertEqual(self.course.enrolled_count, 2)
+        self.assertEqual(self.course.waitlist_order, ["charlie"])
+
+    def test_duplicate_enrollment_and_waitlist_requests_do_not_duplicate(self) -> None:
+        self.course.enroll(self.alice)
+        dup_enrolled = self.course.enroll(self.alice)
+        self.assertFalse(dup_enrolled.success)
+        self.assertEqual(dup_enrolled.status, "ALREADY_ENROLLED")
+        self.assertEqual(self.course.enrolled_count, 1)
+
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+        dup_waitlist = self.course.enroll(self.charlie)
+        self.assertFalse(dup_waitlist.success)
+        self.assertEqual(dup_waitlist.status, "ALREADY_WAITLISTED")
+        self.assertEqual(self.course.waitlist_order, ["charlie"])
+
+    def test_duplicate_waitlist_request_does_not_overwrite_prerequisites(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+
+        stale_duplicate = Learner("charlie", frozenset({"CS101"}))
+        dup_result = self.course.enroll(stale_duplicate)
+        self.assertFalse(dup_result.success)
+        self.assertEqual(dup_result.status, "ALREADY_WAITLISTED")
+
+        drop_result = self.course.drop("alice")
+        self.assertTrue(drop_result.success)
+        self.assertEqual(drop_result.status, "DROPPED_AND_PROMOTED")
+        self.assertEqual(drop_result.promoted_learner_id, "charlie")
+        self.assertEqual(self.course.enrolled_learners, ["bob", "charlie"])
+
+    def test_drop_promotes_earliest_eligible_fifo(self) -> None:
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+        self.course.enroll(self.dana)
+
+        drop_result = self.course.drop("alice")
+        self.assertTrue(drop_result.success)
+        self.assertEqual(drop_result.status, "DROPPED_AND_PROMOTED")
+        self.assertEqual(drop_result.promoted_learner_id, "charlie")
+        self.assertEqual(self.course.enrolled_learners, ["bob", "charlie"])
+        self.assertEqual(self.course.waitlist_order, ["dana"])
+        self.assertEqual(self.course.enrolled_count, 2)
+
+    def test_prerequisite_failure_rejected_and_ineligible_skipped_on_promotion(self) -> None:
+        fail_result = self.course.enroll(self.ineligible)
+        self.assertFalse(fail_result.success)
+        self.assertEqual(fail_result.status, "INELIGIBLE")
+        self.assertEqual(self.course.enrolled_count, 0)
+        self.assertEqual(self.course.waitlist_order, [])
+
+        # Fill course, waitlist charlie then dana, then revoke charlie's prerequisite
+        self.course.enroll(self.alice)
+        self.course.enroll(self.bob)
+        self.course.enroll(self.charlie)
+        self.course.enroll(self.dana)
+        self.course.update_learner_courses("charlie", {"CS101"})
+
+        drop_result = self.course.drop("alice")
+        self.assertTrue(drop_result.success)
+        self.assertEqual(drop_result.promoted_learner_id, "dana")
+        self.assertEqual(self.course.enrolled_learners, ["bob", "dana"])
+        self.assertEqual(self.course.waitlist_order, [])
+
+    def test_invalid_and_repeated_drops_do_not_corrupt_state(self) -> None:
+        self.course.enroll(self.alice)
+
+        invalid_empty = self.course.drop("")
+        self.assertFalse(invalid_empty.success)
+        self.assertEqual(invalid_empty.status, "INVALID_REQUEST")
+
+        not_enrolled = self.course.drop("bob")
+        self.assertFalse(not_enrolled.success)
+        self.assertEqual(not_enrolled.status, "NOT_ENROLLED")
+
+        first_drop = self.course.drop("alice")
+        self.assertTrue(first_drop.success)
+        self.assertEqual(first_drop.status, "DROPPED")
+
+        second_drop = self.course.drop("alice")
+        self.assertFalse(second_drop.success)
+        self.assertEqual(second_drop.status, "NOT_ENROLLED")
+        self.assertEqual(self.course.enrolled_count, 0)
+        self.assertEqual(self.course.available_seats, 2)
+
+    def test_concurrent_enrollments_preserve_capacity_and_fifo_invariants(self) -> None:
+        course = CourseOffering(course_id="CS301", capacity=5, prerequisites={"CS101"})
+        learners = [
+            Learner(f"student_{i:02d}", frozenset({"CS101"})) for i in range(20)
+        ]
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            results = list(executor.map(course.enroll, learners))
+
+        enrolled_results = [r for r in results if r.status == "ENROLLED"]
+        waitlisted_results = [r for r in results if r.status == "WAITLISTED"]
+
+        self.assertEqual(len(enrolled_results), 5)
+        self.assertEqual(len(waitlisted_results), 15)
+        self.assertEqual(course.enrolled_count, 5)
+        self.assertEqual(len(course.waitlist_order), 15)
+        self.assertTrue(set(course.enrolled_learners).isdisjoint(course.waitlist_order))
+
+
+if __name__ == "__main__":
+    unittest.main()

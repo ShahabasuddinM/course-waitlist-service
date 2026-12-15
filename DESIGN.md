@@ -1,0 +1,37 @@
+# Design Specification: Course Waitlist
+
+## 1. Service Boundary
+This module implements a bounded registration slice for **one course offering** (`CourseOffering`), handling:
+- Enrolling an eligible learner when capacity is available
+- Adding an eligible learner to a FIFO waitlist when at full capacity
+- Dropping an enrolled learner and promoting the earliest eligible waitlisted learner
+- Rejecting invalid requests, duplicate enrollments/waitlist entries, and ineligible learners
+
+Out of scope: frontend UI, course catalog, payments, identity/auth integrations, multi-term registration, deployment pipelines, or external databases.
+
+## 2. Data Model & Interfaces
+- `Learner(learner_id: str, completed_courses: FrozenSet[str])`: Represents a learner and their completed prerequisite course IDs.
+- `ActionResult(success: bool, status: str, message: str, promoted_learner_id: Optional[str])`: Structured outcome returned by `enroll` and `drop`.
+- `CourseOffering(course_id: str, capacity: int, prerequisites: Optional[Set[str]])`:
+  - `enroll(learner: Learner) -> ActionResult`
+  - `drop(learner_id: str) -> ActionResult`
+  - `update_learner_courses(learner_id: str, completed_courses: Set[str]) -> None`
+  - Read properties: `enrolled_count`, `available_seats`, `enrolled_learners`, `waitlist_order`
+
+## 3. Invariants & Business Rules
+- **Capacity invariant:** `0 <= len(_enrolled) <= capacity` at all times.
+- **Uniqueness invariant:** A learner ID cannot appear twice in `_enrolled` or `_waitlist`, nor be both enrolled and waitlisted simultaneously.
+- **Prerequisites & ineligible waitlist policy:** A learner must have all `prerequisites` in `completed_courses` to enroll. Ineligible learners are rejected on `enroll` (`INELIGIBLE`). During waitlist promotion (`_promote_next_eligible`), if the learner at the front of the FIFO queue is not eligible, they are **skipped and removed from the waitlist** so promotion continues to the next eligible learner in FIFO order.
+- **Duplicate & invalid handling:**
+  - Re-enrolling an already enrolled learner returns `ALREADY_ENROLLED` without duplicating records or mutating saved learner prerequisite data.
+  - Re-enrolling an already waitlisted learner returns `ALREADY_WAITLISTED` without duplicating queue entries or mutating saved learner prerequisite data.
+  - Explicit prerequisite updates happen via `update_learner_courses()`.
+  - Dropping a non-enrolled learner or empty ID returns `NOT_ENROLLED` or `INVALID_REQUEST` without modifying capacity or waitlist state.
+
+## 4. Concurrency & Persistence Approach
+- **Persistence:** In-memory data structures (`set`, `collections.deque`, `dict`) for fast, self-contained local execution and testing.
+- **Concurrency:** Because no starter project was supplied, a re-entrant lock (`threading.RLock`) was added around state reads and mutations so `enroll`, `drop`, and promotion execute atomically under concurrent calls.
+
+## 5. Key Assumptions & Trade-offs
+- **In-memory vs. database:** Chosen to keep setup zero-dependency and focused on domain/concurrency logic; trade-off is lack of durability across restarts.
+- **Skipping ineligible learners on promotion:** Chosen over holding the queue or mutating eligibility rules into a configurable policy engine; trade-off is that a learner who is ineligible when reached in the queue is removed from the waitlist rather than held in place.
